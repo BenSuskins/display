@@ -29,15 +29,10 @@ const frameOf = async (html: string): Promise<Uint8Array> => {
 };
 
 describe("chromiumRasteriser", () => {
-  test("produces exactly one panel's worth of bytes", async () => {
+  test("renders a full panel of white bits", async () => {
     const frame = await frameOf(page("background: #fff;"));
 
     expect(frame.length).toBe(FrameByteLength);
-  });
-
-  test("renders a white page as all white bits", async () => {
-    const frame = await frameOf(page("background: #fff;"));
-
     expect(frame.every((byte) => byte === 0xff)).toBe(true);
   });
 

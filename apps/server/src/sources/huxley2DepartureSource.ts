@@ -4,7 +4,7 @@ import type {
   DepartureBoard,
   DepartureSource,
   SourceFailure,
-} from "./departureSource";
+} from "../application/frameSources";
 
 const MinutesPerDay = 24 * 60;
 const MillisecondsPerMinute = 60_000;

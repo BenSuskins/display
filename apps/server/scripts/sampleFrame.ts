@@ -1,3 +1,4 @@
+import { frameViewLoader } from "../src/application/frameView";
 import { readConfig } from "../src/config";
 import { frameComposer } from "../src/frame";
 import { chromiumRasteriser } from "../src/render/rasteriser";
@@ -29,7 +30,7 @@ const now = new Date(at(localTime).getTime() - 60 * 60_000);
 
 const rasteriser = chromiumRasteriser();
 
-const composer = frameComposer({
+const loadView = frameViewLoader({
   departureSource: fakeDepartureSource({
     board: {
       departures: [
@@ -92,9 +93,9 @@ const composer = frameComposer({
     },
   }),
   departures: config.value.departures,
-  rasteriser,
   daypart: config.value.daypart,
 });
+const composer = frameComposer({ loadView, rasteriser });
 
 const frame = await composer.compose({ now });
 await rasteriser.close();

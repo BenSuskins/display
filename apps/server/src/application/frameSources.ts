@@ -1,5 +1,7 @@
 import type { Departure } from "../domain/departure";
+import type { Household } from "../domain/household";
 import type { Result } from "../domain/result";
+import type { Weather } from "../domain/weather";
 
 export type SourceFailure =
   /** No credentials for this source, so it was never asked. */
@@ -17,4 +19,12 @@ export type DepartureBoard = {
 
 export type DepartureSource = {
   readonly board: (now: Date) => Promise<Result<DepartureBoard, SourceFailure>>;
+};
+
+export type HouseholdSource = {
+  readonly household: (now: Date) => Promise<Result<Household, SourceFailure>>;
+};
+
+export type WeatherSource = {
+  readonly weather: (now: Date) => Promise<Result<Weather, SourceFailure>>;
 };

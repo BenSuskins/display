@@ -1,29 +1,12 @@
-import type { Daypart } from "../domain/daypart";
+import type { SourceFailure } from "../application/frameSources";
+import type { FrameView } from "../application/frameView";
 import type { Departure } from "../domain/departure";
 import {
   UpcomingDays,
   type CalendarEntry,
-  type Household,
 } from "../domain/household";
 import { localDateIn } from "../domain/localTime";
-import type { Result } from "../domain/result";
-import type { Weather } from "../domain/weather";
-import type { SourceFailure } from "../sources/departureSource";
 import { PanelHeight, PanelWidth } from "./packMonochrome";
-
-export type FrameView = {
-  readonly renderedAt: Date;
-  readonly timeZone: string;
-  /** Which zone holds the left column, and nothing else. The shape of the page
-   * is the same in both — see the plan: fixed zones, varying content. */
-  readonly daypart: Daypart;
-  readonly destination: string;
-  /** Absent in the day Daypart. The Frame does not show trains then, so the
-   * Render Service does not ask Huxley2 for any. */
-  readonly departures?: Result<readonly Departure[], SourceFailure>;
-  readonly weather: Result<Weather, SourceFailure>;
-  readonly household: Result<Household, SourceFailure>;
-};
 
 const escapeHtml = (value: string): string =>
   value.replace(

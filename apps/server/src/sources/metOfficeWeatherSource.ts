@@ -1,3 +1,4 @@
+import type { SourceFailure, WeatherSource } from "../application/frameSources";
 import { dateDaysAfter, localDateIn } from "../domain/localTime";
 import { fail, succeed, type Result } from "../domain/result";
 import {
@@ -7,8 +8,6 @@ import {
   type RainOutlook,
   type Weather,
 } from "../domain/weather";
-import type { SourceFailure } from "./departureSource";
-import type { WeatherSource } from "./weatherSource";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;

@@ -1,3 +1,4 @@
+import type { HouseholdSource, SourceFailure, WeatherSource } from "../application/frameSources";
 import {
   inCalendarOrder,
   inDayOrder,
@@ -5,9 +6,6 @@ import {
 } from "../domain/household";
 import { fail, succeed } from "../domain/result";
 import type { Weather } from "../domain/weather";
-import type { SourceFailure } from "./departureSource";
-import type { HouseholdSource } from "./householdSource";
-import type { WeatherSource } from "./weatherSource";
 
 export const SettledWeather: Weather = {
   temperatureCelsius: 18,

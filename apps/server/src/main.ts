@@ -1,13 +1,13 @@
+import { frameViewLoader } from "./application/frameView";
+import type { HouseholdSource, WeatherSource } from "./application/frameSources";
 import { readConfig } from "./config";
 import { fail } from "./domain/result";
 import { frameComposer } from "./frame";
 import { chromiumRasteriser } from "./render/rasteriser";
 import { handleRequest } from "./server";
 import { familyHubHouseholdSource } from "./sources/familyHubHouseholdSource";
-import type { HouseholdSource } from "./sources/householdSource";
 import { huxley2DepartureSource } from "./sources/huxley2DepartureSource";
 import { metOfficeWeatherSource } from "./sources/metOfficeWeatherSource";
-import type { WeatherSource } from "./sources/weatherSource";
 
 const config = readConfig(Bun.env);
 
@@ -48,19 +48,21 @@ const rasteriser = chromiumRasteriser();
 const handler = await handleRequest({
   config: config.value,
   composer: frameComposer({
-    departureSource: huxley2DepartureSource({
-      baseUrl: departures.baseUrl,
-      accessToken: departures.accessToken,
-      originCrs: departures.originCrs,
-      destinationCrs: departures.destinationCrs,
-      rows: departures.rows,
-      timeZone,
+    loadView: frameViewLoader({
+      departureSource: huxley2DepartureSource({
+        baseUrl: departures.baseUrl,
+        accessToken: departures.accessToken,
+        originCrs: departures.originCrs,
+        destinationCrs: departures.destinationCrs,
+        rows: departures.rows,
+        timeZone,
+      }),
+      weatherSource,
+      householdSource,
+      departures,
+      daypart,
     }),
-    weatherSource,
-    householdSource,
-    departures,
     rasteriser,
-    daypart,
   }),
 });
 
