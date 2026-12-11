@@ -42,10 +42,11 @@ flowchart LR
 | Frame Client | The one HTTP call, plus ETag bookkeeping across deep sleep | `apps/firmware/src/FrameClient.cpp` |
 | Composition root | Read config, build sources, start `Bun.serve` | `apps/server/src/main.ts` |
 | Request handler | Auth, routing, ETag/304, `X-Next-Wake-Seconds` | `apps/server/src/server.ts` |
-| Frame Composer | Gather all three sources, build the view, rasterise, hash | `apps/server/src/frame.ts` |
+| Frame view loader | Load source results, choose the daypart, select catchable trains | `apps/server/src/application/frameView.ts` |
+| Frame Composer | Render the view to HTML or panel bytes and compute the ETag | `apps/server/src/frame.ts` |
 | Layout | The 800×480 page as HTML/CSS | `apps/server/src/render/layout.ts` |
 | Rasteriser | Chromium screenshot → threshold → 1-bit pack | `apps/server/src/render/rasteriser.ts`, `packMonochrome.ts` |
-| Sources | Huxley2, Met Office and Family Hub adapters, each behind a small interface | `apps/server/src/sources/` |
+| Sources | Huxley2, Met Office and Family Hub adapters implement application-owned source ports | `apps/server/src/sources/`, `apps/server/src/application/frameSources.ts` |
 | Domain | Catchable departures, dayparts, wake schedule, weather and household shapes | `apps/server/src/domain/` |
 
 ## Request Flow

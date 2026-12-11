@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { readConfig, type Config } from "../src/config";
-import { frameComposer } from "../src/frame";
+import { composerForSources as frameComposer } from "./frameFixture";
 import { fakeRasteriser } from "../src/render/fakeRasteriser";
 import {
   fakeHouseholdSource,

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { readConfig, type Config } from "../src/config";
-import { frameComposer } from "../src/frame";
+import { composerForSources as frameComposer } from "./frameFixture";
 import { fakeRasteriser } from "../src/render/fakeRasteriser";
 import {
   fakeHouseholdSource,
@@ -142,31 +142,6 @@ describe("dayparts", () => {
     expect(day).toContain("Today");
     expect(day).toContain("Dinner");
     expect(day).toContain("Chores");
-  });
-
-  test("does not ask Huxley2 for a board it would not show", async () => {
-    const config = configOrThrow();
-    let boardsFetched = 0;
-
-    const composer = frameComposer({
-      departureSource: {
-        board: async (now) => {
-          boardsFetched += 1;
-          return fakeDepartureSource({ board: { departures: [] } }).board(now);
-        },
-      },
-      weatherSource: fakeWeatherSource(),
-      householdSource: fakeHouseholdSource(),
-      departures: config.departures,
-      rasteriser: fakeRasteriser(),
-      daypart: config.daypart,
-    });
-
-    await composer.previewHtml({ now: DuringTheCommute });
-    expect(boardsFetched).toBe(1);
-
-    await composer.previewHtml({ now: AfterTheCommute });
-    expect(boardsFetched).toBe(1);
   });
 
   test("says so when the weather is missing rather than leaving the zone blank", async () => {

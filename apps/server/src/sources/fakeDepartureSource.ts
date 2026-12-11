@@ -4,7 +4,7 @@ import type {
   DepartureBoard,
   DepartureSource,
   SourceFailure,
-} from "./departureSource";
+} from "../application/frameSources";
 
 export type FakeDepartureSourceState = {
   readonly board?: Partial<DepartureBoard>;

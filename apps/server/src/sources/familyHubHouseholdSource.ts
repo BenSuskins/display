@@ -1,3 +1,4 @@
+import type { HouseholdSource, SourceFailure } from "../application/frameSources";
 import {
   inCalendarOrder,
   inDayOrder,
@@ -8,8 +9,6 @@ import {
 } from "../domain/household";
 import { dateDaysAfter, localDateIn } from "../domain/localTime";
 import { fail, succeed, type Result } from "../domain/result";
-import type { SourceFailure } from "./departureSource";
-import type { HouseholdSource } from "./householdSource";
 
 // Family Hub's models carry no json tags, so Go marshals them with the Go field
 // names — PascalCase. Only the dashboard's own wrapper keys are snake_case.
