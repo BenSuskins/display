@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseHousehold } from "../../src/sources/familyHubHouseholdSource";
+import { familyHubHouseholdSource, parseHousehold } from "../../src/sources/familyHubHouseholdSource";
 
 // Field names are PascalCase because Family Hub's Go models carry no json tags.
 // Verified by marshalling the real structs.
@@ -243,8 +243,14 @@ describe("parseHousehold", () => {
       expect(parsed.overdueChoreCount).toBe(0);
     });
 
-    test("a dashboard that is not an object is a malformed failure", () => {
-      expect(parseHousehold(request("nope")).ok).toBe(false);
+    test("a malformed dashboard does not hide a valid calendar", () => {
+      const parsed = parseOrThrow(request("nope", { events: [{ Title: "Dentist", StartTime: "2026-08-10T13:00:00Z" }] }));
+      expect(parsed.today.map((entry) => entry.title)).toEqual(["Dentist"]);
+      expect(parsed.unavailable).toEqual(["chores", "meals"]);
+    });
+
+    test("fails when all household sections are unavailable", () => {
+      expect(parseHousehold(request("nope", null)).ok).toBe(false);
     });
 
     test("a missing users list leaves assignees unresolved but keeps the chores", () => {
@@ -254,5 +260,78 @@ describe("parseHousehold", () => {
 
       expect(parsed.choresDueToday).toEqual([{ name: "Bins" }]);
     });
+  });
+});
+
+describe("calendar intervals", () => {
+  test("includes exclusive all-day dates on each covered day, once per day", () => {
+    const event = { ID: "holiday", Title: "Away", AllDay: true, StartTime: "2026-08-08T00:00:00Z", EndTime: "2026-08-12T00:00:00Z" };
+    const parsed = parseOrThrow({ ...request({}, { events: [event] }), calendars: [{ events: [event] }, { events: [event] }] });
+    expect(parsed.today.map((entry) => entry.title)).toEqual(["Away"]);
+    expect(parsed.upcoming.map((entry) => entry.displayDate)).toEqual(["2026-08-11"]);
+  });
+
+  test("includes a timed overnight event in BST and excludes a midnight end", () => {
+    const result = parseOrThrow(request({}, { events: [
+      { Title: "Overnight", StartTime: "2026-08-09T22:45:00Z", EndTime: "2026-08-10T01:00:00Z" },
+      { Title: "Ends at midnight", StartTime: "2026-08-09T20:00:00Z", EndTime: "2026-08-09T23:00:00Z" },
+    ] }));
+    expect(result.today.map((entry) => [entry.title, entry.continuing])).toEqual([["Overnight", true]]);
+  });
+
+  test("preserves distinct IDs even for identical titles and times", () => {
+    const event = { Title: "Appointment", StartTime: "2026-08-10T13:00:00Z" };
+    expect(parseOrThrow(request({}, { events: [{ ...event, ID: "one" }, { ...event, ID: "two" }] })).today).toHaveLength(2);
+  });
+
+  test("treats missing or invalid end as a single start day", () => {
+    const parsed = parseOrThrow(request({}, { events: [
+      { Title: "One day", StartTime: "2026-08-10T00:00:00Z", AllDay: true },
+      { Title: "Bad end", StartTime: "2026-08-10T13:00:00Z", EndTime: "bad" },
+    ] }));
+    expect(parsed.today).toHaveLength(2);
+    expect(parsed.upcoming).toHaveLength(0);
+  });
+});
+
+describe("partial Family Hub feeds", () => {
+  const event = { Title: "Dentist", StartTime: "2026-08-10T13:00:00Z" };
+  const dashboard = { chores_due_today_list: [chore("Bins", "u1")], today_meals: [{ MealType: "dinner", Name: "Soup" }] };
+  const feed = (responses: Record<string, unknown>) => familyHubHouseholdSource({
+    baseUrl: "https://synthetic.invalid", accessToken: "fake", timeZone: "Europe/London",
+    fetch: (async (input: URL) => {
+      const path = input.pathname + input.search;
+      return path in responses ? Response.json(responses[path]) : new Response(null, { status: 503 });
+    }) as typeof fetch,
+  });
+  const current = "/api/calendar?view=week&date=2026-08-10";
+  const next = "/api/calendar?view=week&date=2026-08-17";
+
+  test("next-week and user HTTP failures preserve today, meals and chores", async () => {
+    const result = await feed({ "/api/dashboard": dashboard, [current]: {events: [event]} }).household(Now);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.today.map((entry) => entry.title)).toEqual(["Dentist"]);
+    expect(result.value.choresDueToday).toEqual([{ name: "Bins" }]);
+    expect(result.value.dinner).toBe("Soup");
+    expect(result.value.upcomingPartial).toBe(true);
+  });
+
+  test("explicit calendar unavailable is not a successful empty calendar", async () => {
+    const result = await feed({ "/api/dashboard": dashboard, [current]: {events: [], availability: {events: "unavailable"}}, [next]: {events: [], availability: {events: "unavailable"}} }).household(Now);
+    expect(result.ok && result.value.unavailable).toEqual(["today", "upcoming"]);
+  });
+
+  test("explicitly unavailable dashboard sections preserve valid events", async () => {
+    const result = await feed({ "/api/dashboard": { ...dashboard, unavailable: ["meals", "chores"] }, [current]: {events: [event]}, [next]: {events: []} }).household(Now);
+    expect(result.ok && result.value.unavailable).toEqual(["chores", "meals"]);
+    expect(result.ok && result.value.today.map((entry) => entry.title)).toEqual(["Dentist"]);
+    expect(result.ok && result.value.choresDueToday).toEqual([]);
+  });
+
+  test("Sunday's next seven days are fully covered by the second week", async () => {
+    const result = await feed({ "/api/dashboard": dashboard, "/api/calendar?view=week&date=2026-08-23": {events: []} }).household(new Date("2026-08-16T13:00:00Z"));
+    expect(result.ok && result.value.unavailable).toEqual(["today"]);
+    expect(result.ok && result.value.upcomingPartial).toBeUndefined();
   });
 });

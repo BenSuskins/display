@@ -3,6 +3,8 @@ import type { FrameView } from "../application/frameView";
 import type { Departure } from "../domain/departure";
 import {
   UpcomingDays,
+  calendarEntryDate,
+  type HouseholdSection,
   type CalendarEntry,
 } from "../domain/household";
 import { localDateIn } from "../domain/localTime";
@@ -102,7 +104,7 @@ const weatherSummary = (view: FrameView): string => {
     view.weather.value;
 
   return `<span>${temperatureCelsius}&deg; ${escapeHtml(label)}
-    <span class="muted">H${maximumCelsius} L${minimumCelsius}</span></span>`;
+    <span class="muted">${view.weather.value.hourlyRange ? "~" : ""}H${maximumCelsius} L${minimumCelsius}</span></span>`;
 };
 
 const rainLine = (view: FrameView): string => {
@@ -129,7 +131,7 @@ const weatherOutlook = (view: FrameView): string => {
     <div class="outlook">
       <p class="degrees">${temperatureCelsius}&deg;</p>
       <p class="condition">${escapeHtml(label)}</p>
-      <p class="range">H${maximumCelsius} &nbsp;L${minimumCelsius}</p>
+      <p class="range">${view.weather.value.hourlyRange ? "Hourly " : ""}H${maximumCelsius} &nbsp;L${minimumCelsius}</p>
       ${rainOutlookLine(view)}
       ${tomorrowOutlook(view)}
     </div>`;
@@ -151,7 +153,7 @@ const tomorrowOutlook = (view: FrameView): string => {
     return `
       <div class="tomorrow">
         <h3><span>Tomorrow</span></h3>
-        <p class="unavailable">Not forecast yet</p>
+        <p class="unavailable">${view.weather.value.dailyUnavailable ? "Forecast unavailable" : "Not forecast yet"}</p>
       </div>`;
   }
 
@@ -161,7 +163,7 @@ const tomorrowOutlook = (view: FrameView): string => {
   return `
     <div class="tomorrow">
       <h3><span>Tomorrow</span>
-        <span class="figures">H${maximumCelsius} L${minimumCelsius}</span></h3>
+        <span class="figures">${view.weather.value.hourlyRange ? "~" : ""}H${maximumCelsius} L${minimumCelsius}</span></h3>
       <p class="summary">${escapeHtml(label)}${
         rainProbabilityPercent === undefined
           ? ""
@@ -176,12 +178,12 @@ const tomorrowOutlook = (view: FrameView): string => {
  * missing — and the answer is worth having before you hang the washing out.
  */
 const rainOutlookLine = (view: FrameView): string =>
-  !view.weather.ok || view.weather.value.nextRain === undefined
-    ? `<p class="rain">No rain expected today</p>`
-    : rainLine(view);
+  !view.weather.ok ? ""
+    : view.weather.value.nextRain !== undefined ? rainLine(view)
+    : `<p class="rain">${view.weather.value.rainOutlook === "clear" ? "No further rain forecast" : "Rain outlook unavailable"}</p>`;
 
 const entryTime = (entry: CalendarEntry, timeZone: string): string =>
-  entry.allDay ? "all day" : timeIn(entry.startsAt, timeZone);
+  entry.allDay ? "all day" : entry.continuing ? "ongoing" : timeIn(entry.startsAt, timeZone);
 
 /**
  * What did not fit, in the heading rather than in a row of its own.
@@ -208,9 +210,13 @@ const agendaHeading = (view: FrameView): string =>
     "more",
   );
 
+const sectionUnavailable = (view: FrameView, section: HouseholdSection): boolean =>
+  view.household.ok && (view.household.value.unavailable?.includes(section) ?? false);
+
 const agendaRows = (view: FrameView): string => {
   if (!view.household.ok) return missing("Calendar", view.household.failure);
 
+  if (sectionUnavailable(view, "today")) return `<p class="unavailable">Calendar unavailable</p>`;
   const { today } = view.household.value;
   if (today.length === 0) {
     return `<p class="unavailable">Nothing on today</p>`;
@@ -239,7 +245,7 @@ const upcomingDays = (
 
   const byDay = new Map<string, readonly CalendarEntry[]>();
   for (const entry of view.household.value.upcoming) {
-    const day = localDateIn(entry.startsAt, view.timeZone);
+    const day = calendarEntryDate(entry, view.timeZone);
     byDay.set(day, [...(byDay.get(day) ?? []), entry]);
   }
 
@@ -252,14 +258,14 @@ const upcomingHeading = (view: FrameView): string => {
   const hidden = upcomingDays(view).length - UpcomingDaysShown;
 
   return withOverflow(
-    `Next ${UpcomingDays} days`,
+    `Next ${UpcomingDays} days${view.household.ok && view.household.value.upcomingPartial ? " · partial" : ""}`,
     hidden,
     hidden === 1 ? "day" : "days",
   );
 };
 
 const upcomingLabel = (entry: CalendarEntry, timeZone: string): string =>
-  entry.allDay
+  entry.allDay || entry.continuing
     ? entry.title
     : `${timeIn(entry.startsAt, timeZone)} ${entry.title}`;
 
@@ -275,9 +281,10 @@ const upcomingLabel = (entry: CalendarEntry, timeZone: string): string =>
 const upcomingRows = (view: FrameView): string => {
   if (!view.household.ok) return missing("Week", view.household.failure);
 
+  if (sectionUnavailable(view, "upcoming")) return `<p class="unavailable">Week unavailable</p>`;
   const days = upcomingDays(view);
   if (days.length === 0) {
-    return `<p class="unavailable">Nothing in the next ${UpcomingDays} days</p>`;
+    return `<p class="unavailable">${view.household.value.upcomingPartial ? "Nothing on available days" : `Nothing in the next ${UpcomingDays} days`}</p>`;
   }
 
   return days
@@ -289,7 +296,7 @@ const upcomingRows = (view: FrameView): string => {
       return [
         `
         <div class="entry">
-          <span class="on">${dayIn(first.startsAt, view.timeZone)}</span>
+          <span class="on">${dayIn(new Date(calendarEntryDate(first, view.timeZone) + "T12:00:00Z"), "UTC")}</span>
           <span class="what">${escapeHtml(
             entries.map((entry) => upcomingLabel(entry, view.timeZone)).join(" · "),
           )}</span>
@@ -302,6 +309,7 @@ const upcomingRows = (view: FrameView): string => {
 const dinnerLine = (view: FrameView): string => {
   if (!view.household.ok) return missing("Meals", view.household.failure);
 
+  if (sectionUnavailable(view, "meals")) return `<p class="unavailable">Meals unavailable</p>`;
   const { dinner } = view.household.value;
   return dinner === undefined
     ? `<p class="unavailable">Nothing planned</p>`
@@ -312,42 +320,28 @@ const dinnerLine = (view: FrameView): string => {
  * chore pills wide enough to evict the overdue count. */
 const firstNameOf = (fullName: string): string => fullName.split(" ")[0] ?? fullName;
 
-/**
- * The overdue count sits in the heading, not among the chore pills.
- *
- * The band has a fixed height, so anything sharing a wrapping row with the
- * chores can be pushed onto a second line and clipped — which is exactly what
- * a real chore called "Clean Top of Cupboards" assigned to someone with a
- * surname did. In the heading its position cannot be affected by the content.
- */
-const choreHeading = (view: FrameView): string => {
-  const overdue =
-    view.household.ok && view.household.value.overdueChoreCount > 0
-      ? `<span class="overdue">! ${view.household.value.overdueChoreCount} overdue</span>`
-      : "";
+const ChoresShown = 2;
 
-  return `<h2 class="withCount"><span>Chores</span>${overdue}</h2>`;
+const choreHeading = (view: FrameView): string => {
+  const household = view.household.ok && !sectionUnavailable(view, "chores") ? view.household.value : undefined;
+  const overdue = household !== undefined && household.overdueChoreCount > 0
+    ? `<span class="overdue">${household.overdueChoreCount} overdue</span>`
+    : "";
+  return `<h2 class="withCount"><span>Chores${household === undefined ? "" : ` · ${household.choresDueToday.length} due`}</span>${overdue}</h2>`;
 };
 
 const choreLines = (view: FrameView): string => {
   if (!view.household.ok) return missing("Chores", view.household.failure);
-
+  if (sectionUnavailable(view, "chores")) return `<p class="unavailable">Chores unavailable</p>`;
   const { choresDueToday } = view.household.value;
-  if (choresDueToday.length === 0) {
-    return `<p class="unavailable">None due today</p>`;
-  }
+  if (choresDueToday.length === 0) return `<p class="unavailable">None due today</p>`;
+  const hidden = Math.max(0, choresDueToday.length - ChoresShown);
 
-  return `<div class="chores">${choresDueToday
-    .slice(0, 3)
-    .map(
-      (chore) =>
-        `<span class="chore">${escapeHtml(chore.name)}${
-          chore.assignedTo === undefined
-            ? ""
-            : ` &ndash; ${escapeHtml(firstNameOf(chore.assignedTo))}`
-        }</span>`,
-    )
-    .join("")}</div>`;
+  return `<div class="chores">${choresDueToday.slice(0, ChoresShown).map((chore) =>
+    `<div class="chore"><span class="chore-name">${escapeHtml(chore.name)}</span>${
+      chore.assignedTo === undefined ? "" : `<span class="assignee">${escapeHtml(firstNameOf(chore.assignedTo))}</span>`
+    }</div>`).join("")}
+    ${hidden > 0 ? `<p class="chore-more">+${hidden} more due today</p>` : ""}</div>`;
 };
 
 /**
@@ -402,7 +396,7 @@ export const renderFrameHtml = (view: FrameView): string => `
     font-family: Helvetica, Arial, sans-serif;
     display: grid;
     /* Both bands lost a few pixels to the two new zones. The header holds one
-       line of text and the bottom band two rows of chore pills; neither had
+       line of text and the bottom band two chore rows plus a count; neither had
        room to give beyond this. */
     grid-template-rows: 58px 1fr 122px;
     -webkit-font-smoothing: none;
@@ -491,12 +485,18 @@ export const renderFrameHtml = (view: FrameView): string => `
     overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   }
   .dinner { margin: 0; font-size: 26px; font-weight: bold; }
-  .chores { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .chores { display: grid; gap: 2px; }
+  .bands section:last-child h2 { margin-bottom: 3px; letter-spacing: 1px; }
   .chore {
-    font-size: 19px; border: 2px solid #000; padding: 2px 8px;
-    max-width: 100%; overflow: hidden; white-space: nowrap;
-    text-overflow: ellipsis;
+    display: flex; align-items: baseline; gap: 12px;
+    font-size: 18px; line-height: 21px; min-width: 0;
   }
+  .chore-name, .assignee {
+    min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  .chore-name { flex: 1; }
+  .assignee { flex: 0 0 21%; text-align: right; font-size: 16px; }
+  .chore-more { margin: 0; font-size: 14px; font-weight: bold; line-height: 17px; }
   .overdue {
     font-size: 15px; font-weight: bold; letter-spacing: 0;
     background: #000; color: #fff; padding: 3px 9px;

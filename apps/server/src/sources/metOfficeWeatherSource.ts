@@ -39,7 +39,7 @@ type HourlyPoint = {
   readonly at: Date;
   readonly temperatureCelsius: number;
   readonly weatherCode: number;
-  readonly rainProbabilityPercent: number;
+  readonly rainProbabilityPercent?: number;
 };
 
 const readHourlyPoint = (entry: unknown): HourlyPoint | undefined => {
@@ -51,11 +51,12 @@ const readHourlyPoint = (entry: unknown): HourlyPoint | undefined => {
   const temperature = readNumber(entry["screenTemperature"]);
   if (temperature === undefined) return undefined;
 
+  const rain = readNumber(entry["probOfPrecipitation"]);
   return {
     at: time,
     temperatureCelsius: temperature,
     weatherCode: readNumber(entry["significantWeatherCode"]) ?? -1,
-    rainProbabilityPercent: readNumber(entry["probOfPrecipitation"]) ?? 0,
+    ...(rain !== undefined && rain >= 0 && rain <= 100 ? { rainProbabilityPercent: rain } : {}),
   };
 };
 
@@ -130,7 +131,7 @@ export const parseWeather = ({
   const points = hourlySeries.flatMap((entry) => {
     const point = readHourlyPoint(entry);
     return point === undefined ? [] : [point];
-  });
+  }).sort((left, right) => left.at.getTime() - right.at.getTime());
 
   // The hour we are in, not the first hour the forecast happens to start at.
   const currentIndex = points.findLastIndex((point) => point.at <= now);
@@ -142,16 +143,22 @@ export const parseWeather = ({
   const todayDate = localDateIn(now, timeZone);
   const isToday = (moment: Date) => localDateIn(moment, timeZone) === todayDate;
 
-  const nextRain = points
-    .filter(
-      (point) =>
-        point.at > now &&
-        isToday(point.at) &&
-        point.rainProbabilityPercent >= RainWorthMentioningPercent,
-    )
-    .at(0);
+  const futureToday = points.filter((point) => point.at > now && isToday(point.at));
+  const nextRain = futureToday.find((point) =>
+    point.rainProbabilityPercent !== undefined &&
+    point.rainProbabilityPercent >= RainWorthMentioningPercent);
+  const coverage = new Map(futureToday.map((point) => [point.at.getTime(), point.rainProbabilityPercent]));
+  let completeRainCoverage = true;
+  for (let hour = Math.floor(now.getTime() / 3_600_000) * 3_600_000 + 3_600_000;
+       isToday(new Date(hour)); hour += 3_600_000) {
+    if (coverage.get(hour) === undefined) completeRainCoverage = false;
+  }
 
   const dailyRecord = dailyRecordFor(daily, todayDate, timeZone) ?? {};
+  const dailyMax = readNumber(dailyRecord["dayMaxScreenTemperature"]);
+  const dailyMin = readNumber(dailyRecord["nightMinScreenTemperature"]);
+  const hourlyRange = dailyMax === undefined || dailyMin === undefined;
+  const dailyUnavailable = timeSeriesOf(daily) === undefined;
   const tomorrow = readDayOutlook(
     dailyRecordFor(daily, dateDaysAfter(todayDate, 1), timeZone),
   );
@@ -168,15 +175,15 @@ export const parseWeather = ({
     // Fall back to the hourly figures when the daily product is unavailable,
     // rather than losing the whole zone over a missing high and low.
     maximumCelsius: Math.round(
-      readNumber(dailyRecord["dayMaxScreenTemperature"]) ??
-        Math.max(...temperatures, current.temperatureCelsius),
+      hourlyRange ? Math.max(...temperatures, current.temperatureCelsius) : dailyMax,
     ),
     minimumCelsius: Math.round(
-      readNumber(dailyRecord["nightMinScreenTemperature"]) ??
-        Math.min(...temperatures, current.temperatureCelsius),
+      hourlyRange ? Math.min(...temperatures, current.temperatureCelsius) : dailyMin,
     ),
-    ...(nextRain === undefined
-      ? {}
+    ...(hourlyRange ? { hourlyRange: true } : {}),
+    ...(dailyUnavailable ? { dailyUnavailable: true } : {}),
+    ...(nextRain === undefined || nextRain.rainProbabilityPercent === undefined
+      ? { rainOutlook: completeRainCoverage ? "clear" as const : "unknown" as const }
       : {
           nextRain: {
             probabilityPercent: Math.round(nextRain.rainProbabilityPercent),
@@ -225,7 +232,7 @@ export const metOfficeWeatherSource = ({
       try {
         // Two products: hourly carries the current conditions and the rain
         // outlook, daily carries the high and low.
-        const [hourly, daily] = await Promise.all([get("hourly"), get("daily")]);
+        const [hourly, daily] = await Promise.all([get("hourly"), get("daily").catch(() => undefined)]);
         return parseWeather({ hourly, daily, now, timeZone });
       } catch (cause) {
         return fail({

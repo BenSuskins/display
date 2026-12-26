@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseWeather } from "../../src/sources/metOfficeWeatherSource";
+import { metOfficeWeatherSource, parseWeather } from "../../src/sources/metOfficeWeatherSource";
 
 const geoJson = (timeSeries: readonly unknown[]) => ({
   type: "FeatureCollection",
@@ -207,5 +207,43 @@ describe("parseWeather", () => {
 
       expect(result.ok).toBe(false);
     });
+  });
+});
+
+describe("rain coverage and partial products", () => {
+  test("a complete quiet outlook after current heavy rain is not a claim about today", () => {
+    const points = [hour("2026-08-10T20:00Z", 18, 15, 90), hour("2026-08-10T21:00Z", 17, 7, 10), hour("2026-08-10T22:00Z", 16, 7, 10)];
+    const weather = parseOrThrow({ hourly: geoJson(points), now: new Date("2026-08-10T20:30Z") });
+    expect(weather.label).toBe("Heavy rain");
+    expect(weather.rainOutlook).toBe("clear");
+  });
+
+  test("missing probabilities and missing hours are unknown, not zero", () => {
+    const points = [{time: "2026-08-10T21:00Z", screenTemperature: 18, significantWeatherCode: 7},
+      {time: "2026-08-10T22:00Z", screenTemperature: 18, significantWeatherCode: 7}];
+    expect(parseOrThrow({ hourly: geoJson(points), now: new Date("2026-08-10T21:30Z") }).rainOutlook).toBe("unknown");
+    expect(parseOrThrow({ hourly: geoJson([hour("2026-08-10T21:00Z", 18)]), now: new Date("2026-08-10T21:30Z") }).rainOutlook).toBe("unknown");
+  });
+
+  test("daily HTTP failure preserves hourly data and reports fallback", async () => {
+    const source = metOfficeWeatherSource({
+      baseUrl: "https://synthetic.invalid", accessToken: "fake", latitude: 51.8, longitude: 0.5, timeZone: "Europe/London",
+      fetch: (async (input: URL) => input.pathname.endsWith("/hourly") ? Response.json(hourly) : new Response(null, {status: 503})) as typeof fetch,
+    });
+    const result = await source.weather(Now);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.temperatureCelsius).toBe(18);
+    expect(result.value.hourlyRange).toBe(true);
+    expect(result.value.dailyUnavailable).toBe(true);
+    expect(result.value.nextRain?.probabilityPercent).toBe(40);
+  });
+
+  test("hourly HTTP failure still reports weather unavailable", async () => {
+    const source = metOfficeWeatherSource({
+      baseUrl: "https://synthetic.invalid", accessToken: "fake", latitude: 51.8, longitude: 0.5, timeZone: "Europe/London",
+      fetch: (async (input: URL) => input.pathname.endsWith("/daily") ? Response.json(daily) : new Response(null, {status: 503})) as typeof fetch,
+    });
+    expect((await source.weather(Now)).ok).toBe(false);
   });
 });

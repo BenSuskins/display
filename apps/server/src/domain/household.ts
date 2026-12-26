@@ -10,9 +10,15 @@ export type CalendarEntry = {
   readonly title: string;
   readonly startsAt: Date;
   readonly allDay: boolean;
+  readonly displayDate?: string;
+  readonly continuing?: boolean;
 };
 
+export type HouseholdSection = "today" | "upcoming" | "chores" | "meals";
+
 export type Household = {
+  readonly unavailable?: readonly HouseholdSection[];
+  readonly upcomingPartial?: boolean;
   readonly choresDueToday: readonly Chore[];
   readonly overdueChoreCount: number;
   /** Tonight's dinner, if anyone has planned one. */
@@ -29,7 +35,10 @@ export type Household = {
 export const UpcomingDays = 7;
 
 const startOfEntry = (entry: CalendarEntry): number =>
-  entry.allDay ? -1 : entry.startsAt.getTime();
+  entry.allDay || entry.continuing ? -1 : entry.startsAt.getTime();
+
+export const calendarEntryDate = (entry: CalendarEntry, timeZone: string): string =>
+  entry.displayDate ?? localDateIn(entry.startsAt, timeZone);
 
 /** All-day items first, then chronological — the order you read a day in. */
 export const inDayOrder = (
@@ -49,8 +58,8 @@ export const inCalendarOrder = (
   timeZone: string,
 ): readonly CalendarEntry[] =>
   [...entries].sort((left, right) => {
-    const day = localDateIn(left.startsAt, timeZone).localeCompare(
-      localDateIn(right.startsAt, timeZone),
+    const day = calendarEntryDate(left, timeZone).localeCompare(
+      calendarEntryDate(right, timeZone),
     );
 
     return day === 0 ? startOfEntry(left) - startOfEntry(right) : day;
