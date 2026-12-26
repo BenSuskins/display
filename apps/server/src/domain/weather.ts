@@ -35,6 +35,9 @@ export type Weather = {
   readonly minimumCelsius: number;
   /** The next hour today worth carrying a coat for, if there is one. */
   readonly nextRain?: RainOutlook;
+  readonly rainOutlook?: "clear" | "unknown";
+  readonly hourlyRange?: boolean;
+  readonly dailyUnavailable?: boolean;
   /** Absent when the daily product does not reach as far as tomorrow. */
   readonly tomorrow?: DayOutlook;
 };

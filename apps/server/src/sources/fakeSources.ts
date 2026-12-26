@@ -13,6 +13,7 @@ export const SettledWeather: Weather = {
   label: "Cloudy",
   maximumCelsius: 21,
   minimumCelsius: 13,
+  rainOutlook: "clear",
 };
 
 export const fakeWeatherSource = (
