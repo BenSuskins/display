@@ -1,3 +1,4 @@
+import { fetchWithDeadline } from "./fetchWithDeadline";
 import type { HouseholdSource, SourceFailure } from "../application/frameSources";
 import {
   inCalendarOrder,
@@ -201,7 +202,7 @@ export const familyHubHouseholdSource = ({
   fetch = globalThis.fetch,
 }: FamilyHubConfig): HouseholdSource => {
   const get = async (path: string): Promise<unknown> => {
-    const response = await fetch(new URL(path, baseUrl), {
+    const response = await fetchWithDeadline(fetch, new URL(path, baseUrl), {
       headers: {
         authorization: `Bearer ${accessToken}`,
         accept: "application/json",
