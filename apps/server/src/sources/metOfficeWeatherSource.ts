@@ -75,6 +75,7 @@ const dailyRecordFor = (
     (entry) =>
       isRecord(entry) &&
       typeof entry["time"] === "string" &&
+      Number.isFinite(new Date(entry["time"]).getTime()) &&
       localDateIn(new Date(entry["time"]), timeZone) === isoDate,
   );
 
@@ -136,9 +137,14 @@ export const parseWeather = ({
 
   // The hour we are in, not the first hour the forecast happens to start at.
   const currentIndex = points.findLastIndex((point) => point.at <= now);
-  const current = points[currentIndex === -1 ? 0 : currentIndex];
-  if (current === undefined) {
+  if (points.length === 0) {
     return fail({ kind: "malformed", detail: "hourly forecast was empty" });
+  }
+  const current = points[currentIndex];
+  // Each hourly forecast covers its own hour. Never present a future or
+  // expired forecast as the current conditions if the feed has a gap.
+  if (current === undefined || now.getTime() - current.at.getTime() >= 3_600_000) {
+    return fail({ kind: "malformed", detail: "no hourly forecast for the current hour" });
   }
 
   const todayDate = localDateIn(now, timeZone);

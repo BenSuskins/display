@@ -247,3 +247,34 @@ describe("rain coverage and partial products", () => {
     expect((await source.weather(Now)).ok).toBe(false);
   });
 });
+
+
+describe("forecast time coverage", () => {
+  test("does not present an expired hour as current conditions", () => {
+    const result = parseWeather({
+      hourly: geoJson([hour("2026-08-10T11:00Z", 12)]),
+      daily, now: Now, timeZone: "Europe/London",
+    });
+    expect(result).toEqual({ ok: false, failure: {
+      kind: "malformed", detail: "no hourly forecast for the current hour",
+    } });
+  });
+
+  test("does not substitute the next hour when current conditions are missing", () => {
+    const result = parseWeather({
+      hourly: geoJson([hour("2026-08-10T13:00Z", 25)]),
+      daily, now: Now, timeZone: "Europe/London",
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  test("accepts the current hour up to its end and ignores invalid daily timestamps", () => {
+    const weather = parseOrThrow({
+      hourly: geoJson([hour("2026-08-10T12:00Z", 18)]),
+      daily: geoJson([day("not-a-date", 99, 99), day("2026-08-10T00:00Z", 22, 13)]),
+      now: new Date("2026-08-10T12:59:59Z"),
+    });
+    expect(weather.temperatureCelsius).toBe(18);
+    expect(weather.maximumCelsius).toBe(22);
+  });
+});
