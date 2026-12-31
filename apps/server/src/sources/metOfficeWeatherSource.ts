@@ -1,3 +1,4 @@
+import { fetchWithDeadline } from "./fetchWithDeadline";
 import type { SourceFailure, WeatherSource } from "../application/frameSources";
 import { dateDaysAfter, localDateIn } from "../domain/localTime";
 import { fail, succeed, type Result } from "../domain/result";
@@ -217,7 +218,7 @@ export const metOfficeWeatherSource = ({
     url.searchParams.set("longitude", String(longitude));
     url.searchParams.set("excludeParameterMetadata", "true");
 
-    const response = await fetch(url, {
+    const response = await fetchWithDeadline(fetch, url, {
       headers: { apikey: accessToken, accept: "application/json" },
     });
 

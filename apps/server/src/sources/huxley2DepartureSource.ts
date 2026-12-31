@@ -1,3 +1,4 @@
+import { fetchWithDeadline } from "./fetchWithDeadline";
 import type { Departure, DepartureState } from "../domain/departure";
 import { fail, succeed, type Result } from "../domain/result";
 import type {
@@ -189,7 +190,7 @@ export const huxley2DepartureSource = ({
     );
     url.searchParams.set("accessToken", accessToken);
 
-    const response = await fetch(url).catch((cause: unknown) =>
+    const response = await fetchWithDeadline(fetch, url).catch((cause: unknown) =>
       cause instanceof Error ? cause : new Error(String(cause)),
     );
 
